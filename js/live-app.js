@@ -103,7 +103,7 @@ async function renderMember() {
     : `<a id="checkin-cta" class="checkin-cta" href="checkin.html">
          <span class="cta-ico">&#9889;</span>
          <div class="cta-text"><div class="cta-title">Check in for today</div>
-           <div class="cta-sub">Scan the TV code or enter it here. +10 pts${s.streak ? `, and keep your ${s.streak}-day streak alive` : ''}.</div></div>
+           <div class="cta-sub">At the gym? One tap checks you in. +10 pts${s.streak ? `, and keep your ${s.streak}-day streak alive` : ''}.</div></div>
          <span class="cta-btn">Check in</span>
        </a>`);
 
@@ -217,6 +217,45 @@ async function renderTrainer() {
   renderWatchlist();
   renderDirectory();
   renderDeskCode();
+  if (me.role === 'admin') await renderGymSpots();
+}
+
+// Admin only: save where each gym is, for "I'm at the gym" check-in.
+async function renderGymSpots() {
+  const sb = await supa();
+  const { data: locs } = await sb.from('locations').select('*').order('sort_order');
+  const col = card('view-trainer', "Today's Check-in Code").parentElement;
+  const el = document.createElement('div');
+  card('view-trainer', "Today's Check-in Code").after(el);
+  const draw = () => setCard(el, 'Gym Locations', 'For check-in by location', `
+    <p class="page-sub" style="margin:0 0 10px;font-size:13px">Stand inside each gym and tap its button once. Members within about 150 m can then check in with one tap.</p>
+    ${locs.map((l) => `<div class="roster-row"><div style="flex:1;"><div class="lb-name">${esc(l.name)}</div>
+      <div class="lb-streak">${l.lat != null ? 'Location saved' : 'Not set yet'}</div></div>
+      <button class="btn ${l.lat != null ? 'btn-ghost' : 'btn-primary'}" data-spot="${l.id}" style="padding:8px 14px">${l.lat != null ? 'Update to here' : "I'm here, save it"}</button></div>`).join('')}
+    <div id="spot-msg" class="page-sub" style="margin:8px 0 0;font-size:13px"></div>`);
+  draw();
+  el.addEventListener('click', (e) => {
+    const id = e.target.dataset?.spot; if (!id) return;
+    const loc = locs.find((l) => l.id === id);
+    if (!confirmInline(e.target)) return;
+    $('#spot-msg').textContent = 'Getting your location...';
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
+        await rpc('set_location_coords', { p_location: id, p_lat: pos.coords.latitude, p_lng: pos.coords.longitude });
+        loc.lat = pos.coords.latitude; loc.lng = pos.coords.longitude; draw();
+        $('#spot-msg').textContent = `Saved ${loc.name} (accurate to about ${Math.round(pos.coords.accuracy)} m).`;
+      } catch (err) { $('#spot-msg').textContent = err.message; }
+    }, () => { $('#spot-msg').textContent = 'Allow location for this site in your browser, then try again.'; },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
+}
+
+// Two-tap confirm so nobody saves the wrong gym by accident.
+function confirmInline(btn) {
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = '1'; btn.textContent = 'Tap again to confirm';
+  setTimeout(() => { delete btn.dataset.armed; }, 5000);
+  return false;
 }
 
 // Today's check-in code, for when the TV isn't up yet or a member can't scan.

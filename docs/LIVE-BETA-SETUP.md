@@ -62,6 +62,12 @@ The TV then shows a QR code with that day's check-in code. Members scan it to ch
 new people who scan it are walked through sign-up first and checked in at the end.
 Without the kiosk sign-in, the TV still shows the live leaderboards and a sign-up QR.
 
+## Check in by location
+
+Run `supabase/migrations/0002_location_checkin.sql` after the first script. Then an admin stands
+inside each gym, opens **Trainer View > Gym Locations** and taps that gym's button once. Members
+within about 150 m of a saved gym can tap **I'm at the gym, check me in** instead of scanning the TV.
+
 ## How it works for members
 
 1. Scan the QR on the TV (or use the links on the home page), then sign in with an emailed link or with an email and password. People stay signed in on their phone until they tap Sign out.

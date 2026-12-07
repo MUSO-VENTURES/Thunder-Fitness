@@ -19,9 +19,16 @@
 
   <div id="result" class="card big-result" hidden></div>
 
-  <form id="code-form" class="card" hidden>
+  <div id="here-card" class="card" hidden>
     <div class="rule"></div>
     <h1 style="font-size:30px;">Check in</h1>
+    <p>At the gym? Tap below and we'll use your phone's location to check you in.</p>
+    <button class="btn" type="button" id="here-btn">I'm at the gym, check me in</button>
+    <div id="here-msg" class="msg" role="status"></div>
+  </div>
+
+  <form id="code-form" class="card" hidden>
+    <h2 style="margin-top:0;font-size:20px;">Or use today's code</h2>
     <p>Scan the check-in code on the gym TV, or type the 6-letter code shown under it.</p>
     <label for="code">Today's code</label>
     <input id="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="8" required>
@@ -37,13 +44,16 @@ import { isLive, requireMember, rpc, esc } from '../js/thunder.js';
 
 const params = new URLSearchParams(location.search);
 
-async function checkIn(code) {
+async function checkIn(code) { return finish(() => rpc('check_in', { p_code: code }), 'msg'); }
+
+async function finish(call, msgId) {
   const out = document.getElementById('result');
   const form = document.getElementById('code-form');
-  const msg = document.getElementById('msg');
+  const here = document.getElementById('here-card');
+  const msg = document.getElementById(msgId);
   try {
-    const r = await rpc('check_in', { p_code: code });
-    form.hidden = true; out.hidden = false;
+    const r = await call();
+    form.hidden = true; here.hidden = true; out.hidden = false;
     if (r.already) {
       out.innerHTML = `<div class="pts">&#10003;</div><div class="what">You're already checked in today.</div>
         <p>${r.streak}-day streak. Come back tomorrow to keep it going.</p>`;
@@ -54,7 +64,6 @@ async function checkIn(code) {
     }
     history.replaceState(null, '', location.pathname);
   } catch (e) {
-    form.hidden = false;
     msg.className = 'msg err'; msg.textContent = e.message;
   }
 }
@@ -64,8 +73,26 @@ async function init() {
   await requireMember();
   const code = params.get('code');
   document.getElementById('code-form').hidden = false;
+  document.getElementById('here-card').hidden = !('geolocation' in navigator);
   if (code) { document.getElementById('code').value = code; checkIn(code); }
 }
+
+document.getElementById('here-btn').addEventListener('click', () => {
+  const btn = document.getElementById('here-btn');
+  const msg = document.getElementById('here-msg');
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Finding you...';
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const { latitude, longitude, accuracy } = pos.coords;
+    await finish(() => rpc('check_in_here', { p_lat: latitude, p_lng: longitude, p_accuracy: accuracy }), 'here-msg');
+    btn.disabled = false;
+  }, (err) => {
+    btn.disabled = false;
+    msg.className = 'msg err';
+    msg.textContent = err.code === 1
+      ? 'Location is turned off for this site. Allow location in your browser settings, or use the code below.'
+      : "Couldn't get your location. Try again, or use the code below.";
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+});
 
 document.getElementById('code-form').addEventListener('submit', (e) => {
   e.preventDefault();
