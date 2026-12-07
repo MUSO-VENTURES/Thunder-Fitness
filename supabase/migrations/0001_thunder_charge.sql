@@ -568,6 +568,9 @@ insert into storage.buckets (id, name, public) values ('avatars', 'avatars', tru
 
 create policy "avatar upload to own folder" on storage.objects for insert to authenticated
   with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+-- Uploads read back their own file, so members need select on their own folder too.
+create policy "avatar read own" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "avatar replace own" on storage.objects for update to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "avatar delete own" on storage.objects for delete to authenticated

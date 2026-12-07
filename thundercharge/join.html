@@ -247,11 +247,13 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
     };
     const { data: cur } = await sb.from('profiles').select('accepted_terms_at').eq('id', user.id).maybeSingle();
     if (!cur?.accepted_terms_at) update.accepted_terms_at = new Date().toISOString();
+    let photoFailed = false;
     if (photoBlob) {
+      // A photo problem shouldn't block sign-up: save the profile without it.
       const path = `${user.id}/avatar-${Date.now()}.jpg`;
-      const up = await sb.storage.from('avatars').upload(path, photoBlob, { contentType: 'image/jpeg', upsert: true });
-      if (up.error) throw up.error;
-      update.avatar_url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+      const up = await sb.storage.from('avatars').upload(path, photoBlob, { contentType: 'image/jpeg' });
+      if (up.error) { console.error(up.error); photoFailed = true; }
+      else update.avatar_url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
     }
     const { error } = await sb.from('profiles').update(update).eq('id', user.id);
     if (error) throw error;
@@ -259,6 +261,12 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
     if (newpw) {
       const r = await sb.auth.updateUser({ password: newpw });
       if (r.error) throw r.error;
+    }
+    if (photoFailed) {
+      msg.className = 'msg err';
+      msg.textContent = "Profile saved, but the photo didn't upload. You can add it later under Edit profile.";
+      setTimeout(goNext, 2500);
+      return;
     }
     goNext();
   } catch (err) {
