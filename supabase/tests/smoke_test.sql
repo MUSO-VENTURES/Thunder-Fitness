@@ -66,3 +66,25 @@ reset role; set role authenticated; set request.jwt.claim.sub='00000000-0000-000
 select set_role(auth.uid(),'admin');
 select * from roster();
 select * from leaderboard('livermore','month',10,'dojo');
+\echo -- approval: unapproved member m2 onboards, cannot see board, is not on it
+reset role; set role authenticated; set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000c';
+update profiles set display_name='Newbie', location_id='newark', accepted_terms_at=now(), is_adult=true, show_on_board=true where id=auth.uid();
+select count(*) as should_be_0 from leaderboard();
+\echo -- expect error: member approves self
+select approve_member(auth.uid());
+update profiles set approved=true where id=auth.uid();
+set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000a';
+select display_name, approved from roster();
+select approve_member('00000000-0000-0000-0000-00000000000c');
+set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000c';
+select count(*) as should_be_1_josh_unapproved_so_only_newbie from leaderboard();
+\echo -- kiosk TV sees only opted-in members: Newbie opted in, so 1 row; then opt out -> 0
+set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000d';
+select count(*) as kiosk_sees_1 from leaderboard();
+set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000c';
+update profiles set show_on_board=false where id=auth.uid();
+select count(*) as member_still_sees_1 from leaderboard();
+set request.jwt.claim.sub='00000000-0000-0000-0000-00000000000d';
+select count(*) as kiosk_sees_0 from leaderboard();
+reset role; set role anon; reset request.jwt.claim.sub;
+select count(*) as anon_sees_0 from leaderboard();

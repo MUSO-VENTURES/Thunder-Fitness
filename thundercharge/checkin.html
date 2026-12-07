@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check in &middot; Thunder Charge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://use.typekit.net/lcp3rka.css">
+<link rel="stylesheet" href="../assets/css/flow.css">
+</head>
+<body>
+<div class="flow">
+  <div class="brand">
+    <img src="../assets/img/thunder-logo.png" alt="Thunder Fitness">
+    <div><div class="name">Thunder Charge</div><div class="sub">Check in</div></div>
+  </div>
+
+  <div id="result" class="card big-result" hidden></div>
+
+  <form id="code-form" class="card" hidden>
+    <div class="rule"></div>
+    <h1 style="font-size:30px;">Check in</h1>
+    <p>Scan the check-in code on the gym TV, or type the 6-letter code shown under it.</p>
+    <label for="code">Today's code</label>
+    <input id="code" type="text" autocomplete="off" autocapitalize="characters" maxlength="8" required>
+    <button class="btn" type="submit">Check in</button>
+    <div id="msg" class="msg" role="status"></div>
+  </form>
+
+  <a class="btn ghost" href="member-app.html">Open my dashboard</a>
+</div>
+
+<script type="module">
+import { isLive, requireMember, rpc, esc } from '../js/thunder.js';
+
+const params = new URLSearchParams(location.search);
+
+async function checkIn(code) {
+  const out = document.getElementById('result');
+  const form = document.getElementById('code-form');
+  const msg = document.getElementById('msg');
+  try {
+    const r = await rpc('check_in', { p_code: code });
+    form.hidden = true; out.hidden = false;
+    if (r.already) {
+      out.innerHTML = `<div class="pts">&#10003;</div><div class="what">You're already checked in today.</div>
+        <p>${r.streak}-day streak. Come back tomorrow to keep it going.</p>`;
+    } else {
+      const done = (r.completed || []).map((t) => `<p>&#127942; Challenge complete: <b>${esc(t)}</b></p>`).join('');
+      out.innerHTML = `<div class="pts">+${r.points}</div><div class="what">Checked in. Have a great session!</div>
+        <p>${r.streak}-day streak${r.streak > 0 && r.streak % 7 === 0 ? ' (streak bonus included)' : ''}.</p>${done}`;
+    }
+    history.replaceState(null, '', location.pathname);
+  } catch (e) {
+    form.hidden = false;
+    msg.className = 'msg err'; msg.textContent = e.message;
+  }
+}
+
+async function init() {
+  if (!isLive()) { location.replace('member-app.html'); return; }
+  await requireMember();
+  const code = params.get('code');
+  document.getElementById('code-form').hidden = false;
+  if (code) { document.getElementById('code').value = code; checkIn(code); }
+}
+
+document.getElementById('code-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  checkIn(document.getElementById('code').value);
+});
+
+init();
+</script>
+</body>
+</html>

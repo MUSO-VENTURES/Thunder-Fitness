@@ -35,6 +35,11 @@ create table public.profiles (
   role              text not null default 'member'
                     check (role in ('member', 'trainer', 'admin', 'kiosk')),
   show_on_board     boolean not null default false,
+  -- Leaderboard access: a trainer approves each member before they can see the
+  -- leaderboard or appear on it (in the app or on the TV board).
+  approved          boolean not null default false,
+  approved_by       uuid references auth.users (id),
+  approved_at       timestamptz,
   is_adult          boolean not null default false,
   accepted_terms_at timestamptz,
   created_at        timestamptz not null default now()
@@ -317,6 +322,7 @@ language sql stable security definer set search_path = public as $$
     select p.id, coalesce(sum(e.points), 0)::int as pts
     from public.profiles p left join public.point_events e on e.member_id = p.id
     where p.accepted_terms_at is not null and p.role <> 'kiosk'
+      and (p.approved or p.id = auth.uid())
     group by p.id
   )
   select json_build_object(
@@ -345,7 +351,7 @@ $$;
 
 -- ---------------------------------------------------------------- leaderboards (TV + app)
 
--- Signed-out callers (the TV board) only see members who opted in to the public board.
+-- Signed-out callers and kiosk (TV) accounts only see members who opted in to the TV board.
 -- p_period: 'all' or 'month'. p_program: null, or 'dojo' for the Dojo board.
 create or replace function public.leaderboard(p_location text default null, p_period text default 'all',
                                               p_limit int default 10, p_program text default null)
@@ -360,9 +366,13 @@ language sql stable security definer set search_path = public as $$
       from public.profiles p
       left join public.point_events e on e.member_id = p.id
      where p.accepted_terms_at is not null and p.role in ('member', 'trainer', 'admin')
+       and p.approved
+       and (auth.uid() is null
+            or exists (select 1 from public.profiles me where me.id = auth.uid()
+                        and (me.approved or me.role in ('trainer', 'admin', 'kiosk'))))
        and (p_location is null or p.location_id = p_location)
        and (p_program is null or p.program in (p_program, 'both'))
-       and (auth.uid() is not null or p.show_on_board)
+       and (coalesce(public.my_role(), 'kiosk') <> 'kiosk' or p.show_on_board)
      group by p.id
   )
   select (rank() over (order by pts desc))::int, display_name, avatar_url, location_id, pts,
@@ -377,10 +387,12 @@ returns table (location_id text, name text, members int, points int)
 language sql stable security definer set search_path = public as $$
   select l.id, l.name,
          (select count(*)::int from public.profiles p
-           where p.location_id = l.id and p.accepted_terms_at is not null and p.role <> 'kiosk'),
+           where p.location_id = l.id and p.accepted_terms_at is not null and p.role <> 'kiosk'
+             and p.approved),
          coalesce((select sum(e.points)::int from public.point_events e
                      join public.profiles p on p.id = e.member_id
                     where p.location_id = l.id
+                      and p.approved
                       and (p_period = 'all'
                            or e.created_at >= date_trunc('month', now() at time zone 'America/Los_Angeles')
                                               at time zone 'America/Los_Angeles')), 0)
@@ -404,14 +416,16 @@ language sql stable security definer set search_path = public as $$
            e.points, e.created_at
       from public.point_events e join public.profiles p on p.id = e.member_id
      where e.kind <> 'checkin' and e.created_at > now() - interval '7 days'
-       and (auth.uid() is not null or p.show_on_board)
+       and p.approved
+       and (coalesce(public.my_role(), 'kiosk') <> 'kiosk' or p.show_on_board)
     union all
     select p.display_name, p.avatar_url, p.location_id, b.belt,
            'earned ' || initcap(b.belt) || ' Belt' || case when b.stripes > 0 then ', ' || b.stripes || ' stripe' || case when b.stripes > 1 then 's' else '' end else '' end,
            0, b.created_at
       from public.belt_promotions b join public.profiles p on p.id = b.member_id
      where b.created_at > now() - interval '7 days'
-       and (auth.uid() is not null or p.show_on_board)
+       and p.approved
+       and (coalesce(public.my_role(), 'kiosk') <> 'kiosk' or p.show_on_board)
   ) s order by created_at desc limit least(greatest(p_limit, 1), 20)
 $$;
 
@@ -462,6 +476,17 @@ begin
   return public.complete_challenge_internal(p_challenge, p_member, auth.uid());
 end $$;
 
+create or replace function public.approve_member(p_member uuid, p_approved boolean default true)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_staff() then raise exception 'Trainers only'; end if;
+  update public.profiles
+     set approved = p_approved,
+         approved_by = case when p_approved then auth.uid() end,
+         approved_at = case when p_approved then now() end
+   where id = p_member;
+end $$;
+
 create or replace function public.set_role(p_member uuid, p_role text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
@@ -472,20 +497,21 @@ end $$;
 -- Trainer console roster: everyone, with points, streak, last visit.
 create or replace function public.roster()
 returns table (id uuid, display_name text, avatar_url text, location_id text, program text,
-               belt text, stripes int, role text, points int, streak int,
+               belt text, stripes int, role text, approved boolean, points int, streak int,
                last_checkin date, joined timestamptz)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_staff() then raise exception 'Trainers only'; end if;
   return query
     select p.id, p.display_name, p.avatar_url, p.location_id, p.program, p.belt, p.stripes, p.role,
+           p.approved,
            coalesce((select sum(e.points)::int from public.point_events e where e.member_id = p.id), 0),
            public.member_streak(p.id),
            (select max(c.day) from public.checkins c where c.member_id = p.id),
            p.created_at
       from public.profiles p
      where p.accepted_terms_at is not null and p.role <> 'kiosk'
-     order by 9 desc;
+     order by p.approved, 10 desc;
 end $$;
 
 create or replace function public.weekly_checkins(p_weeks int default 8)
@@ -510,6 +536,7 @@ grant execute on function public.leaderboard(text, text, int, text),
 grant execute on function public.check_in(text), public.my_summary(), public.get_checkin_code(text),
                           public.award_points(uuid, text, int, text), public.promote_belt(uuid, text, int),
                           public.complete_challenge(bigint, uuid), public.set_role(uuid, text),
+                          public.approve_member(uuid, boolean),
                           public.roster(), public.weekly_checkins(int),
                           public.is_staff(), public.my_role(), public.gym_today(),
                           public.member_streak(uuid)
