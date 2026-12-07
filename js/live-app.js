@@ -29,7 +29,25 @@ const levelPill = (pts) => { const lv = levelFor(pts); return `<span class="leve
 
 let me = null;
 
+const CTA_CSS = `
+  .checkin-cta{display:flex;align-items:center;gap:14px;margin:0 0 20px;padding:16px 18px;border-radius:var(--radius);
+    text-decoration:none;color:var(--text);border:1px solid rgba(242,176,6,.35);
+    background:linear-gradient(135deg,rgba(227,19,27,.22),rgba(242,176,6,.12)),var(--bg-elev);}
+  .checkin-cta .cta-ico{flex:none;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:20px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#0b0c0e;font-weight:800;}
+  .checkin-cta .cta-text{flex:1;min-width:0;}
+  .checkin-cta .cta-title{font-family:var(--font-display);font-weight:700;font-size:21px;line-height:1.2;}
+  .checkin-cta .cta-sub{font-size:13px;color:var(--text-dim);margin-top:2px;line-height:1.4;}
+  .checkin-cta .cta-btn{flex:none;padding:11px 20px;border-radius:100px;font-weight:700;font-size:14px;color:#0b0c0e;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));}
+  .checkin-cta:hover .cta-btn{filter:brightness(1.08);}
+  .checkin-cta.done{border-color:rgba(61,220,132,.35);background:rgba(61,220,132,.08);}
+  .checkin-cta.done .cta-ico{background:var(--good);}
+  @media (max-width:520px){ .checkin-cta .cta-btn{display:none;} }
+`;
+
 async function start() {
+  document.head.insertAdjacentHTML('beforeend', `<style>${CTA_CSS}</style>`);
   const wrap = $('.wrap');
   wrap.style.visibility = 'hidden';
   me = await requireMember();
@@ -72,9 +90,22 @@ async function renderMember() {
     ? 'Check in every visit to earn points, keep your streak alive and climb the board.'
     : 'Check in every visit to earn points. A trainer will unlock the leaderboard for you soon.';
 
-  $('.synced-pill').innerHTML = s.checked_in_today
-    ? '<span style="color:var(--good)">&#10003; Checked in today</span>'
-    : '<a class="btn btn-primary" href="checkin.html" style="text-decoration:none">Check in</a>';
+  // Check-in banner: full width, right above the profile card, so it reads as
+  // the main action of the page instead of a stray button in the header row.
+  $('.synced-pill').hidden = true;
+  $('#checkin-cta')?.remove();
+  $('#view-member .grid').insertAdjacentHTML('beforebegin', s.checked_in_today
+    ? `<div id="checkin-cta" class="checkin-cta done">
+         <span class="cta-ico">&#10003;</span>
+         <div class="cta-text"><div class="cta-title">Checked in today</div>
+           <div class="cta-sub">${s.streak}-day streak. Come back tomorrow to keep it going.</div></div>
+       </div>`
+    : `<a id="checkin-cta" class="checkin-cta" href="checkin.html">
+         <span class="cta-ico">&#9889;</span>
+         <div class="cta-text"><div class="cta-title">Check in for today</div>
+           <div class="cta-sub">Scan the TV code or enter it here. +10 pts${s.streak ? `, and keep your ${s.streak}-day streak alive` : ''}.</div></div>
+         <span class="cta-btn">Check in</span>
+       </a>`);
 
   // Profile card
   const profile = $('#view-member .profile-card');
