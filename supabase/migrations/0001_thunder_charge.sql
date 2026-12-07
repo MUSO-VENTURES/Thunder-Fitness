@@ -528,6 +528,15 @@ end $$;
 
 -- ---------------------------------------------------------------- grants
 
+-- Table access for the Data API. Spelled out so this works whether or not the
+-- project grants new tables to the API automatically. Row level security above
+-- still decides which rows each person sees or changes.
+grant usage on schema public to anon, authenticated;
+grant select on all tables in schema public to anon, authenticated;
+grant update on public.point_rules to authenticated;
+grant insert, update, delete on public.challenges to authenticated;
+grant usage on all sequences in schema public to authenticated;
+
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.leaderboard(text, text, int, text),
                           public.location_standings(text),
