@@ -44,6 +44,27 @@ const CTA_CSS = `
   .checkin-cta.done{border-color:rgba(61,220,132,.35);background:rgba(61,220,132,.08);}
   .checkin-cta.done .cta-ico{background:var(--good);}
   @media (max-width:520px){ .checkin-cta .cta-btn{display:none;} }
+  .lb-cta{position:relative;overflow:hidden;border-radius:var(--radius);padding:22px 20px 20px;text-align:center;
+    border:1px solid rgba(242,176,6,.4);background:radial-gradient(120% 90% at 50% 0%,rgba(242,176,6,.22),transparent 60%),
+    linear-gradient(160deg,rgba(227,19,27,.25),rgba(11,12,14,.2));}
+  .lb-cta .lb-cta-medals{display:flex;justify-content:center;gap:10px;margin-bottom:12px;}
+  .lb-cta .lb-cta-medals span{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:#0b0c0e;box-shadow:0 4px 14px rgba(0,0,0,.35);}
+  .lb-cta .lb-cta-medals span svg{width:22px;height:22px;}
+  .lb-cta .m-gold{background:linear-gradient(135deg,#ffd76a,#f2b006);transform:translateY(-6px) scale(1.12);}
+  .lb-cta .m-silver{background:linear-gradient(135deg,#eef0f2,#aeb4ba);}
+  .lb-cta .m-bronze{background:linear-gradient(135deg,#f0b27a,#b8692f);}
+  .lb-cta .lb-cta-title{font-family:var(--font-display);font-weight:700;font-size:26px;line-height:1.15;}
+  .lb-cta .lb-cta-sub{font-size:14px;color:var(--text-dim);margin:8px auto 0;max-width:420px;line-height:1.5;}
+  .lb-cta ul{list-style:none;padding:0;margin:14px auto 0;max-width:360px;text-align:left;font-size:13.5px;}
+  .lb-cta li{padding:5px 0 5px 26px;position:relative;}
+  .lb-cta li:before{content:'\\26A1';position:absolute;left:2px;top:4px;}
+  .lb-cta .lb-cta-btn{display:inline-block;margin-top:16px;padding:13px 26px;border:0;border-radius:100px;cursor:pointer;
+    font:700 15px var(--font-ui, inherit);color:#0b0c0e;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 6px 20px rgba(227,19,27,.35);}
+  .lb-cta .lb-cta-btn:hover{filter:brightness(1.08);}
+  .lb-cta .lb-cta-fine{font-size:12px;color:var(--text-dim);margin-top:10px;}
+  .stat-box.lb-nudge{cursor:pointer;border-color:rgba(242,176,6,.4);}
 `;
 
 async function start() {
@@ -124,7 +145,9 @@ async function renderMember() {
     <div class="profile-stats">
       <div class="stat-box"><div class="num">${fmt(s.points)}</div><div class="lbl">Total Points</div></div>
       <div class="stat-box"><div class="num">${s.streak}</div><div class="lbl">Day Streak</div></div>
-      <div class="stat-box"><div class="num">${s.rank ? '#' + s.rank : '&mdash;'}</div><div class="lbl">${s.rank ? 'Bay Area Rank' : onBoard ? 'Rank after 1st pts' : 'Leaderboard off'}</div></div>
+      ${s.rank ? `<div class="stat-box"><div class="num">#${s.rank}</div><div class="lbl">Bay Area Rank</div></div>`
+        : onBoard ? '<div class="stat-box"><div class="num">&mdash;</div><div class="lbl">Rank after 1st pts</div></div>'
+        : `<a class="stat-box lb-nudge" href="#lb-join" style="text-decoration:none;color:inherit"><div class="num">&#127942;</div><div class="lbl">${requested ? 'Board requested' : 'Join the board'}</div></a>`}
     </div>
     <div class="xp-bar-row">
       <div class="xp-labels"><span>Level ${lv}</span><span>${prog.into} / ${prog.need} pts to Level ${lv + 1}</span></div>
@@ -172,11 +195,20 @@ async function renderMember() {
   } else {
     const lb = $('#lb-individual').closest('.card');
     setCard(lb, 'Leaderboard', requested ? 'Requested' : 'Off', requested
-      ? `<div class="callout"><span>&#9203;</span><div><b>Request sent.</b> A trainer will add you to the leaderboard soon. Your points already count.</div></div>
+      ? `<div class="callout" id="lb-join"><span>&#9203;</span><div><b>Request sent.</b> A trainer will add you to the leaderboard soon. Your points already count.</div></div>
          <div class="btn-row" style="margin-top:12px"><button class="btn btn-ghost" data-lb="leave">Cancel request</button></div>`
-      : `<div class="callout"><span style="width:20px;display:inline-block">${ICON.lock}</span>
-         <div><b>The leaderboard is optional.</b> Your points, streak and trophies count either way. Want to see how you stack up against the gym?</div></div>
-         <div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" data-lb="join">Join the leaderboard</button></div>`);
+      : `<div class="lb-cta" id="lb-join">
+         <div class="lb-cta-medals"><span class="m-silver">${ICON.medal}</span><span class="m-gold">${ICON.medal}</span><span class="m-bronze">${ICON.medal}</span></div>
+         <div class="lb-cta-title">Up for a challenge?</div>
+         <div class="lb-cta-sub">${s.points > 0 ? `Put your ${fmt(s.points)} points on the line and see` : 'Go head to head and see'} where you stand against members at Livermore, Newark and San Jose.</div>
+         <ul>
+           <li>Climb the Bay Area board with every check-in</li>
+           <li>Chase the <b>Podium Finish</b> trophy for a top-3 spot</li>
+           <li>Get your name on the gym TV if you opt in</li>
+         </ul>
+         <button class="lb-cta-btn" data-lb="join">I'm in, add me to the leaderboard</button>
+         <div class="lb-cta-fine">Totally optional. A trainer adds you, and you can leave anytime.</div>
+       </div>`);
   }
   const lbCard = $('#lb-individual')?.closest('.card') || card('view-member', 'Leaderboard');
   if (!lbCard.dataset.wired) {
