@@ -64,7 +64,6 @@ const CTA_CSS = `
     box-shadow:0 6px 20px rgba(227,19,27,.35);}
   .lb-cta .lb-cta-btn:hover{filter:brightness(1.08);}
   .lb-cta .lb-cta-fine{font-size:12px;color:var(--text-dim);margin-top:10px;}
-  .stat-box.lb-nudge{cursor:pointer;border-color:rgba(242,176,6,.4);}
 `;
 
 async function start() {
@@ -145,9 +144,8 @@ async function renderMember() {
     <div class="profile-stats">
       <div class="stat-box"><div class="num">${fmt(s.points)}</div><div class="lbl">Total Points</div></div>
       <div class="stat-box"><div class="num">${s.streak}</div><div class="lbl">Day Streak</div></div>
-      ${s.rank ? `<div class="stat-box"><div class="num">#${s.rank}</div><div class="lbl">Bay Area Rank</div></div>`
-        : onBoard ? '<div class="stat-box"><div class="num">&mdash;</div><div class="lbl">Rank after 1st pts</div></div>'
-        : `<a class="stat-box lb-nudge" href="#lb-join" style="text-decoration:none;color:inherit"><div class="num">&#127942;</div><div class="lbl">${requested ? 'Board requested' : 'Join the board'}</div></a>`}
+      ${onBoard && s.rank ? `<div class="stat-box"><div class="num">#${s.rank}</div><div class="lbl">Bay Area Rank</div></div>`
+        : `<div class="stat-box"><div class="num">${fmt(s.checkins_total)}</div><div class="lbl">Check-ins</div></div>`}
     </div>
     <div class="xp-bar-row">
       <div class="xp-labels"><span>Level ${lv}</span><span>${prog.into} / ${prog.need} pts to Level ${lv + 1}</span></div>
@@ -175,8 +173,9 @@ async function renderMember() {
     ['25 Check-ins', s.checkins_total >= 25], ['50 Check-ins', s.checkins_total >= 50],
     ['100 Check-ins', s.checkins_total >= 100], ['7-Day Streak', s.streak >= 7],
     ['Storm Ready<br>hit Storm Tier', lv >= 5], ['Elite<br>hit Elite Tier', lv >= 9],
-    ['Podium Finish', s.rank != null && s.rank <= 3],
   ];
+  // Competitive trophies only appear for members who chose the leaderboard.
+  if (onBoard) trophies.push(['Podium Finish', s.rank != null && s.rank <= 3]);
   setCard(card('view-member', 'Trophy Case'), 'Trophy Case', `${trophies.filter((t) => t[1]).length} of ${trophies.length} earned`,
     `<div class="trophy-grid">${trophies.map(([l, ok]) => `<div class="trophy ${ok ? 'earned' : 'locked'}"><div class="trophy-medal"><div class="ico">${ICON.medal}</div></div><div class="trophy-lbl">${l}</div></div>`).join('')}</div>`);
 
