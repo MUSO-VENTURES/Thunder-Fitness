@@ -1,0 +1,361 @@
+// Live mode for thundercharge/member-app.html.
+// In demo mode (no Supabase config, or ?demo=1) this file does nothing and the
+// page shows the hardcoded pitch data. In live mode it signs the member in and
+// re-renders each card from the database, reusing the page's own CSS classes.
+import {
+  isLive, supa, rpc, requireMember, levelFor, levelProgress, tierFor, LOCATIONS,
+  esc, fmt, avatarInner, timeAgo, shortDate,
+} from './thunder.js';
+
+
+const ICON = {
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7z"/></svg>',
+  medal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="9" r="6"/><path d="M9 14.5L7 22l5-3 5 3-2-7.5"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+};
+const PHOTOS = ['../assets/img/photo-e91476c8.jpg', '../assets/img/photo-b8f7e2a6.jpg', '../assets/img/photo-130f350d.jpg'];
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function card(viewId, title) {
+  return [...document.querySelectorAll(`#${viewId} .card`)]
+    .find((c) => $('h2', c)?.textContent.trim() === title);
+}
+function setCard(el, title, meta, body) {
+  el.className = 'card';
+  el.innerHTML = `<div class="card-head"><h2>${esc(title)}</h2>${meta ? `<span class="meta">${meta}</span>` : ''}</div>${body}`;
+}
+const locClass = (loc) => `loc-${loc || 'livermore'}`;
+const levelPill = (pts) => { const lv = levelFor(pts); return `<span class="level-pill tier-${tierFor(lv).key}">LV ${lv}</span>`; };
+
+let me = null;
+
+async function start() {
+  const wrap = $('.wrap');
+  wrap.style.visibility = 'hidden';
+  me = await requireMember();
+
+  // ----- chrome: header, tabs, Dojo off for the beta -----
+  $('.pitch-tag').innerHTML = `<span class="dot"></span> Live beta &middot; ${esc(me.display_name)} &middot; <a href="join.html?edit=1" style="color:inherit">Edit profile</a> &middot; <a href="#" id="signout" style="color:inherit">Sign out</a>`;
+  $('#signout').addEventListener('click', async (e) => {
+    e.preventDefault(); (await supa()).auth.signOut(); location.href = 'join.html';
+  });
+  $('#btn-dojo').hidden = true;
+  $('#view-dojo').hidden = true;
+  const staff = me.role === 'trainer' || me.role === 'admin';
+  if (!staff) { $('#btn-trainer').hidden = true; $('#view-trainer').innerHTML = ''; }
+  const foot = $('.footer-note');
+  if (foot) foot.innerHTML = 'Thunder Charge live beta for <b>Thunder Fitness</b> (Newark &middot; Livermore &middot; San Jose) &middot; <a href="privacy.html" style="color:inherit">Privacy</a> &middot; <a href="terms.html" style="color:inherit">Beta terms</a>';
+  const want = new URLSearchParams(location.search).get('view');
+  window.setView(want === 'trainer' && staff ? 'trainer' : 'member');
+  if (!staff) $('#btn-member').parentElement.hidden = true; // a single tab is just noise
+
+  try {
+    await renderMember();
+    if (staff) await renderTrainer();
+  } catch (e) {
+    wrap.insertAdjacentHTML('afterbegin', `<div class="callout" style="margin-top:20px">Something went wrong loading your data: ${esc(e.message)}</div>`);
+  }
+  wrap.style.visibility = '';
+}
+
+// =================================================================== member view
+
+async function renderMember() {
+  const s = await rpc('my_summary');
+  const p = s.profile;
+  const approved = p.approved;
+  const lv = levelFor(s.points);
+  const tier = tierFor(lv);
+  const prog = levelProgress(s.points);
+
+  $('#view-member .page-sub').textContent = approved
+    ? 'Check in every visit to earn points, keep your streak alive and climb the board.'
+    : 'Check in every visit to earn points. A trainer will unlock the leaderboard for you soon.';
+
+  $('.synced-pill').innerHTML = s.checked_in_today
+    ? '<span style="color:var(--good)">&#10003; Checked in today</span>'
+    : '<a class="btn btn-primary" href="checkin.html" style="text-decoration:none">Check in</a>';
+
+  // Profile card
+  const profile = $('#view-member .profile-card');
+  profile.innerHTML = `
+    <div class="profile-top">
+      <div class="avatar ${locClass(p.location_id)}">${avatarInner(p.display_name, p.avatar_url)}</div>
+      <div>
+        <div class="profile-name-row">
+          <div class="profile-name">${esc(p.display_name)}</div>
+          <div class="loc-pill ${locClass(p.location_id)}">${esc(LOCATIONS[p.location_id] || '')}</div>
+        </div>
+        <div class="profile-level">Level ${lv} &middot; <span class="tier-text tier-${tier.key}">${tier.name} Tier</span></div>
+      </div>
+    </div>
+    <div class="profile-stats">
+      <div class="stat-box"><div class="num">${fmt(s.points)}</div><div class="lbl">Total Points</div></div>
+      <div class="stat-box"><div class="num">${s.streak}</div><div class="lbl">Day Streak</div></div>
+      <div class="stat-box"><div class="num">${approved ? '#' + s.rank : '&mdash;'}</div><div class="lbl">${approved ? 'Bay Area Rank' : 'Rank (pending)'}</div></div>
+    </div>
+    <div class="xp-bar-row">
+      <div class="xp-labels"><span>Level ${lv}</span><span>${prog.into} / ${prog.need} pts to Level ${lv + 1}</span></div>
+      <div class="xp-track"><div class="xp-fill" style="width:${prog.pct}%"></div></div>
+    </div>
+    <div class="tier-key">
+      ${[['rookie', 'Rookie', 'LV 1&ndash;4'], ['storm', 'Storm', 'LV 5&ndash;8'], ['elite', 'Elite', 'LV 9&ndash;13'], ['legend', 'Legend', 'LV 14+']]
+        .map(([k, n, r]) => `<div class="tier-key-item${k === tier.key ? ' current' : ''}"><span class="tier-key-swatch tier-${k}"></span>${n} &middot; ${r}</div>`).join('')}
+    </div>`;
+
+  // Recent points
+  setCard(card('view-member', "This Week's Points"), 'Recent Points', 'Live',
+    s.recent.length ? s.recent.map((r) => `
+      <div class="ledger-row">
+        <div class="ledger-icon">${ICON.star}</div>
+        <div class="ledger-main"><div class="ledger-title">${esc(r.note || r.kind)}</div><div class="ledger-sub">${timeAgo(r.created_at)}</div></div>
+        <div class="ledger-pts">${r.points >= 0 ? '+' : ''}${r.points}</div>
+      </div>`).join('')
+      : '<p class="page-sub" style="margin:0">No points yet. Scan the check-in code on the gym TV to earn your first 10.</p>');
+
+  // Trophy case, worked out from your own numbers
+  const trophies = [
+    ['First Check-in', s.checkins_total >= 1], ['10 Check-ins', s.checkins_total >= 10],
+    ['25 Check-ins', s.checkins_total >= 25], ['50 Check-ins', s.checkins_total >= 50],
+    ['100 Check-ins', s.checkins_total >= 100], ['7-Day Streak', s.streak >= 7],
+    ['Storm Ready<br>hit Storm Tier', lv >= 5], ['Elite<br>hit Elite Tier', lv >= 9],
+    ['Podium Finish', approved && s.rank <= 3],
+  ];
+  setCard(card('view-member', 'Trophy Case'), 'Trophy Case', `${trophies.filter((t) => t[1]).length} of ${trophies.length} earned`,
+    `<div class="trophy-grid">${trophies.map(([l, ok]) => `<div class="trophy ${ok ? 'earned' : 'locked'}"><div class="trophy-medal"><div class="ico">${ICON.medal}</div></div><div class="trophy-lbl">${l}</div></div>`).join('')}</div>`);
+
+  // Leaderboard (trainer-approved members only)
+  if (approved) {
+    const [rows, locs] = await Promise.all([rpc('leaderboard', { p_limit: 10 }), rpc('location_standings', { p_period: 'all' })]);
+    $('#lb-individual').innerHTML = rows.length ? rows.map((r) => lbRow(r)).join('') : '<p class="page-sub">No one on the board yet.</p>';
+    $('#lb-team').innerHTML = locs.map((l, i) => `
+      <div class="lb-row${i < 3 ? ' rank' + (i + 1) : ''}"><div class="lb-rank">${i + 1}</div>
+        <div class="lb-avatar ${locClass(l.location_id)}">${esc(l.name.slice(0, 3).toUpperCase())}</div>
+        <div><div class="lb-name">${esc(l.name)}</div><div class="lb-streak">${l.members} member${l.members === 1 ? '' : 's'}</div></div>
+        <div class="lb-pts">${fmt(l.points)}</div></div>`).join('');
+  } else {
+    const lb = $('#lb-individual').closest('.card');
+    setCard(lb, 'Leaderboard', 'Locked', `
+      <div class="callout"><span style="width:20px;display:inline-block">${ICON.lock}</span>
+      <div><b>Waiting for trainer approval.</b> Keep checking in. Your points are already counting, and the leaderboard unlocks as soon as a trainer approves you.</div></div>`);
+  }
+
+  // Challenges
+  const ch = s.challenges;
+  setCard(card('view-member', 'Active Challenges'), 'Active Challenges', `${ch.length} running`,
+    ch.length ? ch.map((c, i) => challengeHtml(c, i)).join('') : '<p class="page-sub" style="margin:0">No challenges running right now. Check back soon.</p>');
+}
+
+function lbRow(r) {
+  const top = r.rank <= 3 ? ` rank${r.rank}` : '';
+  return `<div class="lb-row${top}${r.is_me ? ' me' : ''}">
+    <div class="lb-rank">${r.rank <= 3 ? `<span class="ico">${ICON.medal}</span>` : r.rank}</div>
+    <div class="lb-avatar ${locClass(r.location_id)}">${avatarInner(r.display_name, r.avatar_url)}</div>
+    <div><div class="lb-name">${esc(r.display_name)}${r.is_me ? ' (you)' : ''}</div>
+      <div class="lb-streak">${r.streak}-day streak &middot; ${levelPill(r.points)}</div></div>
+    <div class="lb-pts">${fmt(r.points)}</div></div>`;
+}
+
+function challengeHtml(c, i) {
+  const pct = Math.min(100, Math.round((c.progress / c.target) * 100));
+  const badge = c.audience === 'new_members' ? 'new members' : c.location_id ? LOCATIONS[c.location_id] : 'gym-wide';
+  const unit = c.metric === 'checkins' ? 'check-ins' : 'done';
+  return `<div class="challenge">
+    <img class="challenge-bg${i % 2 ? ' mirror' : ''}" src="${PHOTOS[i % PHOTOS.length]}" alt="">
+    <div class="challenge-scrim"></div>
+    <div class="challenge-top">
+      <div><div class="challenge-name">${esc(c.title)}</div><div class="challenge-desc">${esc(c.description || '')} Ends ${shortDate(c.ends_on)}.</div></div>
+      <div class="challenge-badge">${esc(badge)}</div>
+    </div>
+    <div class="challenge-track"><div class="challenge-fill" style="width:${pct}%"></div></div>
+    <div class="challenge-foot"><span>${pct >= 100 ? 'Complete!' : `${c.progress} of ${c.target} ${unit}`}</span><span>+${c.points} pts on completion</span></div>
+  </div>`;
+}
+
+// =================================================================== trainer view
+
+let roster = [];
+
+async function renderTrainer() {
+  $('#view-trainer .page-sub').textContent = 'Approve new members, build challenges, award points, and spot who needs a nudge.';
+  roster = await rpc('roster');
+  renderChallengeForm();
+  renderApprovals();
+  await renderRules();
+  await renderEngagement();
+  renderWatchlist();
+  renderDirectory();
+  renderDeskCode();
+}
+
+// Today's check-in code, for when the TV isn't up yet or a member can't scan.
+function renderDeskCode() {
+  const col = card('view-trainer', 'Engagement, Last 8 Weeks')?.parentElement
+    || card('view-trainer', 'Check-ins, Last 8 Weeks').parentElement;
+  const el = document.createElement('div');
+  col.prepend(el);
+  setCard(el, "Today's Check-in Code", 'Changes every day', `
+    <div class="form-grid"><div class="field" style="grid-column:1/-1;"><label>Location</label>
+      <select id="code-loc">${Object.entries(LOCATIONS).map(([k, v]) => `<option value="${k}"${k === me.location_id ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>
+    <div id="desk-code" style="font-family:var(--font-ui);font-weight:800;font-size:40px;letter-spacing:6px;color:var(--accent-2);text-align:center;margin-top:12px">&middot;&middot;&middot;</div>
+    <p class="page-sub" style="margin:6px 0 0;text-align:center;font-size:12.5px">Members enter it at <b>Check in</b> in the app. The gym TV shows the same code as a QR.</p>`);
+  const load = async () => { $('#desk-code').textContent = await rpc('get_checkin_code', { p_location: $('#code-loc').value }); };
+  $('#code-loc').addEventListener('change', load);
+  load();
+}
+
+function renderChallengeForm() {
+  const el = card('view-trainer', 'Create a Challenge');
+  const in30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  setCard(el, 'Create a Challenge', 'Counts check-ins automatically', `
+    <form class="form-grid" id="ch-form">
+      <div class="field" style="grid-column:1/-1;"><label>Challenge name</label><input name="title" required minlength="3" maxlength="80" placeholder="Winter Strength Kickoff"></div>
+      <div class="field" style="grid-column:1/-1;"><label>Description</label><input name="description" maxlength="140" placeholder="Check in 12 times before New Year's"></div>
+      <div class="field"><label>Applies to</label><select name="location_id"><option value="">Gym-wide (all locations)</option>${Object.entries(LOCATIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div class="field"><label>Who</label><select name="audience"><option value="everyone">Everyone</option><option value="new_members">New members (joined in last 30 days)</option></select></div>
+      <div class="field"><label>Check-ins needed</label><input name="target" type="number" min="1" max="200" value="12" required></div>
+      <div class="field"><label>Points on completion</label><input name="points" type="number" min="0" max="2000" value="120" required></div>
+      <div class="field"><label>Ends on</label><input name="ends_on" type="date" value="${in30}" required></div>
+      <div class="btn-row" style="grid-column:1/-1;">
+        <button class="btn btn-primary" type="submit" name="status" value="published">Publish Challenge</button>
+        <button class="btn btn-ghost" type="submit" name="status" value="draft">Save as Draft</button>
+      </div>
+      <div id="ch-msg" style="grid-column:1/-1;"></div>
+    </form>`);
+  $('#ch-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const row = Object.fromEntries(f.entries());
+    row.status = e.submitter.value;
+    row.location_id = row.location_id || null;
+    row.target = Number(row.target); row.points = Number(row.points);
+    row.created_by = me.id;
+    const sb = await supa();
+    const { error } = await sb.from('challenges').insert(row);
+    $('#ch-msg').innerHTML = error
+      ? `<div class="callout">Couldn't save: ${esc(error.message)}</div>`
+      : `<div class="callout"><span>&#9989;</span><div><b>${row.status === 'published' ? 'Published' : 'Saved as draft'}.</b> "${esc(row.title)}" ${row.status === 'published' ? 'is live for members now, and check-ins count toward it automatically.' : 'is saved but not visible to members yet.'}</div></div>`;
+    if (!error) e.target.reset();
+  });
+}
+
+function renderApprovals() {
+  const el = card('view-trainer', 'Assign & Promote Belt');
+  const pending = roster.filter((m) => !m.approved && m.role === 'member');
+  const memberOpts = roster.map((m) => `<option value="${m.id}">${esc(m.display_name)} (${esc(LOCATIONS[m.location_id] || '')})</option>`).join('');
+  setCard(el, 'Approve Members', `${pending.length} waiting`, `
+    <p class="page-sub" style="margin:0 0 10px">New sign-ups can check in right away. Approving them unlocks the leaderboard and puts them on it.${me.role === 'admin' ? ' Trainer sign-ups get the Trainer Console once you approve them as a trainer.' : ' Only an admin can approve trainer sign-ups as trainers.'}</p>
+    <div id="pending">${pending.length ? pending.map((m) => `
+      <div class="roster-row"><div class="lb-avatar ${locClass(m.location_id)}">${avatarInner(m.display_name, m.avatar_url)}</div>
+        <div style="flex:1;"><div class="lb-name">${esc(m.display_name)}${m.requested_role === 'trainer' ? ' <span class="flag hot">Trainer sign-up</span>' : ''}</div><div class="lb-streak">${esc(LOCATIONS[m.location_id] || '')} &middot; joined ${timeAgo(m.joined).toLowerCase()}</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+          ${m.requested_role === 'trainer' && me.role === 'admin' ? `<button class="btn btn-primary" data-make-trainer="${m.id}" style="padding:8px 14px">Approve as trainer</button>` : ''}
+          <button class="btn ${m.requested_role === 'trainer' && me.role === 'admin' ? 'btn-ghost' : 'btn-primary'}" data-approve="${m.id}" style="padding:8px 14px">Approve${m.requested_role === 'trainer' ? ' as member' : ''}</button>
+        </div></div>`).join('')
+      : '<p class="page-sub" style="margin:0">Everyone is approved.</p>'}</div>
+    <div class="card-head" style="margin-top:18px"><h2>Award Points</h2></div>
+    <form class="form-grid" id="award-form">
+      <div class="field" style="grid-column:1/-1;"><label>Member</label><select name="member" required>${memberOpts}</select></div>
+      <div class="field"><label>For</label><select name="kind" id="award-kind"></select></div>
+      <div class="field"><label>Note (shows on TV shoutouts)</label><input name="note" maxlength="80" placeholder="Back squat 315"></div>
+      <div class="btn-row" style="grid-column:1/-1;"><button class="btn btn-primary" type="submit">Award Points</button></div>
+      <div id="award-msg" style="grid-column:1/-1;"></div>
+    </form>`);
+  el.addEventListener('click', async (e) => {
+    const trainerId = e.target.dataset?.makeTrainer;
+    const id = e.target.dataset?.approve || trainerId;
+    if (!id) return;
+    e.target.disabled = true;
+    try {
+      if (trainerId) {
+        await rpc('set_role', { p_member: id, p_role: 'trainer' });
+        roster.find((m) => m.id === id).role = 'trainer';
+      } else {
+        await rpc('approve_member', { p_member: id, p_approved: true });
+      }
+      e.target.closest('.roster-row').remove();
+      roster.find((m) => m.id === id).approved = true;
+      renderDirectory();
+    } catch (err) { e.target.disabled = false; alertBox(err); }
+  });
+  $('#award-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await rpc('award_points', { p_member: f.member, p_kind: f.kind, p_points: null, p_note: f.note || null });
+      const m = roster.find((x) => x.id === f.member);
+      $('#award-msg').innerHTML = `<div class="callout"><span>&#9989;</span><div><b>Done.</b> Points awarded to ${esc(m?.display_name)}.</div></div>`;
+      e.target.note.value = '';
+    } catch (err) { $('#award-msg').innerHTML = `<div class="callout">${esc(err.message)}</div>`; }
+  });
+}
+
+function alertBox(err) { console.error(err); }
+
+async function renderRules() {
+  const sb = await supa();
+  const { data: rules } = await sb.from('point_rules').select('*').order('points');
+  const el = card('view-trainer', 'Point Rules');
+  setCard(el, 'Point Rules', 'Changes apply right away', `
+    <table class="rule-table"><thead><tr><th>Earned for</th><th>Points</th><th>Live</th></tr></thead><tbody>
+    ${rules.map((r) => `<tr><td>${esc(r.label)}</td>
+      <td class="pts"><input type="number" min="0" max="1000" value="${r.points}" data-rule="${r.kind}" style="width:70px;background:transparent;border:1px solid var(--line);border-radius:6px;color:var(--accent-2);font:inherit;padding:4px 6px"></td>
+      <td><div class="toggle${r.enabled ? ' on' : ''}" data-rule-toggle="${r.kind}"><div class="knob"></div></div></td></tr>`).join('')}
+    </tbody></table>
+    <p class="page-sub" style="margin:10px 0 0;font-size:12.5px">Check-ins and streak bonuses are automatic. The others are awarded by a trainer under Award Points. Automatic PushPress points come in Phase 2.</p>`);
+  const kinds = rules.filter((r) => r.enabled && !['checkin', 'streak_bonus'].includes(r.kind));
+  $('#award-kind').innerHTML = kinds.map((r) => `<option value="${r.kind}">${esc(r.label)} (+${r.points})</option>`).join('');
+  el.addEventListener('change', async (e) => {
+    const kind = e.target.dataset.rule; if (!kind) return;
+    await sb.from('point_rules').update({ points: Number(e.target.value) }).eq('kind', kind);
+  });
+  el.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-rule-toggle]'); if (!t) return;
+    const on = !t.classList.contains('on');
+    const { error } = await sb.from('point_rules').update({ enabled: on }).eq('kind', t.dataset.ruleToggle);
+    if (!error) t.classList.toggle('on', on);
+  });
+}
+
+async function renderEngagement() {
+  const weeks = await rpc('weekly_checkins', { p_weeks: 8 });
+  const max = Math.max(1, ...weeks.map((w) => w.checkins));
+  const total = weeks.reduce((a, w) => a + w.checkins, 0);
+  setCard(card('view-trainer', 'Engagement, Last 8 Weeks'), 'Check-ins, Last 8 Weeks', 'All locations', `
+    <div class="engagement-bars">${weeks.map((w) => `<div class="bar" style="height:${Math.max(4, Math.round((w.checkins / max) * 100))}%" title="${w.checkins} check-ins"></div>`).join('')}</div>
+    <div class="engagement-labels">${weeks.map((w) => `<span>${shortDate(w.week_start)}</span>`).join('')}</div>
+    <div class="callout" style="margin-top:14px;"><span>&#128200;</span><div><b>${fmt(total)}</b> check-ins in the last 8 weeks, <b>${fmt(weeks.at(-1)?.checkins)}</b> so far this week.</div></div>`);
+}
+
+function daysSince(d) { return d ? Math.floor((Date.now() - new Date(d + 'T12:00:00')) / 864e5) : null; }
+
+function renderWatchlist() {
+  const rows = roster.filter((m) => m.role === 'member').map((m) => ({ ...m, gap: daysSince(m.last_checkin) }));
+  const risk = rows.filter((m) => m.gap === null || m.gap >= 7).sort((a, b) => (b.gap ?? 999) - (a.gap ?? 999)).slice(0, 5);
+  const hot = rows.filter((m) => m.streak >= 7).sort((a, b) => b.streak - a.streak).slice(0, 3);
+  const row = (m, flag) => `<div class="roster-row"><div class="lb-avatar ${locClass(m.location_id)}">${avatarInner(m.display_name, m.avatar_url)}</div>
+    <div style="flex:1;"><div class="lb-name">${esc(m.display_name)} ${levelPill(m.points)}</div>
+    <div class="lb-streak">${flag === 'hot' ? `${m.streak}-day streak` : m.gap === null ? 'Has not checked in yet' : `No check-in in ${m.gap} days`}</div></div>
+    <div class="flag ${flag}">${flag === 'hot' ? 'On fire' : 'At risk'}</div></div>`;
+  setCard(card('view-trainer', 'Roster Watchlist'), 'Roster Watchlist', 'From check-in activity',
+    (risk.map((m) => row(m, 'risk')).join('') + hot.map((m) => row(m, 'hot')).join(''))
+      || '<p class="page-sub" style="margin:0">Nothing to flag yet.</p>');
+}
+
+function renderDirectory() {
+  const el = card('view-trainer', 'Member Directory');
+  const medals = ['gold', 'silver', 'bronze'];
+  let place = 0;
+  setCard(el, 'Member Directory', `${roster.length} members`, roster.slice().sort((a, b) => b.approved - a.approved || b.points - a.points).map((m) => {
+    const medal = m.approved && place < 3 ? `<span class="award-medal ${medals[place++]}"><div class="ico">${ICON.medal}</div></span>` : '';
+    const status = m.role !== 'member' ? cap(m.role) : m.approved ? `${fmt(m.points)} pts` : 'Pending approval';
+    return `<div class="roster-row">${medal}<div class="lb-avatar ${locClass(m.location_id)}">${avatarInner(m.display_name, m.avatar_url)}</div>
+      <div style="flex:1;"><div class="lb-name">${esc(m.display_name)}</div><div class="lb-streak">${esc(LOCATIONS[m.location_id] || '')} &middot; ${status}</div></div>
+      ${levelPill(m.points)}</div>`;
+  }).join('') || '<p class="page-sub" style="margin:0">No members yet.</p>');
+}
+
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
+
+// Last, so every const above is initialized before start() runs.
+if (isLive()) start();

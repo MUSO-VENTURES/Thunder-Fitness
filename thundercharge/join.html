@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join Thunder Charge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://use.typekit.net/lcp3rka.css">
+<link rel="stylesheet" href="../assets/css/flow.css">
+<style>
+  .tabs{display:flex;gap:6px;background:var(--bg-elev);border:1px solid var(--line);border-radius:100px;padding:4px;margin-top:18px;}
+  .tab{flex:1;border:none;background:transparent;color:var(--text-dim);font:inherit;font-weight:600;font-size:14px;padding:10px;border-radius:100px;cursor:pointer;}
+  .tab.active{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#0b0c0e;}
+</style>
+</head>
+<body>
+<div class="flow">
+  <div class="brand">
+    <img src="../assets/img/thunder-logo.png" alt="Thunder Fitness">
+    <div><div class="name">Thunder Charge</div><div class="sub">Your Neighborhood's Toughest Gym</div></div>
+  </div>
+
+  <!-- Step 1: sign in or sign up. Email link (no password) or email + password. -->
+  <section id="step-email" hidden>
+    <div class="rule"></div>
+    <h1 id="auth-title">Are you up for a challenge?</h1>
+    <p id="auth-copy">Check in, earn points, climb the board and win Thunder gear. New here or coming back, start with your email.</p>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-mode="link">Email me a link</button>
+      <button type="button" class="tab" data-mode="password">Use a password</button>
+    </div>
+    <form id="email-form" class="card">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com">
+      <div id="pw-wrap" hidden>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters">
+      </div>
+      <button class="btn" type="submit" id="auth-btn">Email me a sign-in link</button>
+      <button class="btn ghost" type="button" id="signup-btn" hidden>New here? Create an account</button>
+      <div class="hint" id="auth-hint">We'll email you a one-tap link. No password needed. Works for new and returning members.</div>
+      <div id="email-msg" class="msg" role="status"></div>
+    </form>
+  </section>
+
+  <!-- Step 2: profile + consent -->
+  <section id="step-profile" hidden>
+    <div class="rule"></div>
+    <h1>Set up your profile</h1>
+    <p>This is how you'll show up to your trainers and on the leaderboard.</p>
+    <form id="profile-form" class="card">
+      <div class="avatar-pick">
+        <div class="av" id="av-preview">+</div>
+        <div>
+          <label for="photo" style="margin-top:0;">Profile photo (optional)</label>
+          <input id="photo" type="file" accept="image/*">
+        </div>
+      </div>
+
+      <label for="role">I'm signing up as</label>
+      <select id="role">
+        <option value="member">A member / client</option>
+        <option value="trainer">A Thunder Fitness trainer</option>
+      </select>
+      <div class="hint" id="role-hint" hidden>An admin confirms trainer accounts. Until then you'll see the member app.</div>
+
+      <label for="name">Display name</label>
+      <input id="name" type="text" required minlength="2" maxlength="40" placeholder="First name and last initial, e.g. Josh R.">
+      <div class="hint">Use your first name and last initial. This is what appears on the leaderboard.</div>
+
+      <label for="loc">Home gym</label>
+      <select id="loc" required>
+        <option value="">Choose a location</option>
+        <option value="livermore">Livermore</option>
+        <option value="newark">Newark</option>
+        <option value="sanjose">San Jose</option>
+      </select>
+
+      <label class="check"><input id="board" type="checkbox">
+        <span>Show my name, photo and points on the gym TV leaderboard once a trainer approves me. You can change this anytime.</span></label>
+      <label class="check"><input id="adult" type="checkbox" required>
+        <span>I'm 18 or older. (The beta is adults only for now.)</span></label>
+      <label class="check"><input id="terms" type="checkbox" required>
+        <span>I agree to the <a href="terms.html" target="_blank">beta terms</a> and <a href="privacy.html" target="_blank">privacy policy</a>.</span></label>
+
+      <label for="newpw">Password (optional)</label>
+      <input id="newpw" type="password" autocomplete="new-password" minlength="8" placeholder="Set one to sign in without an email link">
+      <div class="hint">You'll stay signed in on this phone either way. A password just lets you sign in faster on a new device.</div>
+
+      <button class="btn" type="submit" id="save-btn">Start earning points</button>
+      <div id="profile-msg" class="msg" role="status"></div>
+    </form>
+    <button class="btn ghost" id="signout" type="button">Use a different email</button>
+  </section>
+
+  <section id="step-wait"><p>Loading&hellip;</p></section>
+
+  <div class="footer-links"><a href="privacy.html">Privacy</a> &middot; <a href="terms.html">Beta terms</a></div>
+</div>
+
+<script type="module">
+import { isLive, supa, currentProfile, esc } from '../js/thunder.js';
+
+const params = new URLSearchParams(location.search);
+const next = params.get('next') || 'member-app.html';
+const show = (id) => ['step-email', 'step-profile', 'step-wait'].forEach((s) => {
+  document.getElementById(s).hidden = s !== id;
+});
+
+// Only allow returning to pages inside this folder (no open redirects).
+function goNext() {
+  const safe = /^[a-z-]+\.html(\?[^#]*)?$/i.test(next) ? next : 'member-app.html';
+  location.replace(safe);
+}
+
+if (params.get('role') === 'trainer') {
+  document.getElementById('auth-title').textContent = 'Trainer sign-up';
+  document.getElementById('auth-copy').textContent = 'Create your trainer account with your own email. An admin confirms trainer access, then you get the Trainer Console.';
+}
+
+async function init() {
+  if (!isLive()) {
+    // Demo mode: no backend yet, so the join QR just opens the demo app.
+    location.replace('member-app.html' + (params.get('view') ? '?view=' + encodeURIComponent(params.get('view')) : ''));
+    return;
+  }
+  const sb = await supa();
+  sb.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_IN') route(); });
+  route();
+}
+
+let routing = false;
+async function route() {
+  if (routing) return; routing = true;
+  try {
+    const p = await currentProfile();
+    if (!p) { show('step-email'); return; }
+    if (p.accepted_terms_at && !params.has('edit')) { goNext(); return; }
+    fillProfile(p);
+    if (p.accepted_terms_at) {
+      document.querySelector('#step-profile h1').textContent = 'Edit your profile';
+      document.getElementById('save-btn').textContent = 'Save changes';
+      document.getElementById('adult').checked = Boolean(p.is_adult);
+      document.getElementById('terms').checked = true;
+    }
+    show('step-profile');
+  } finally { routing = false; }
+}
+
+let mode = 'link';
+const pw = document.getElementById('password');
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mode === m));
+  document.getElementById('pw-wrap').hidden = m !== 'password';
+  pw.required = m === 'password';
+  document.getElementById('signup-btn').hidden = m !== 'password';
+  document.getElementById('auth-btn').textContent = m === 'password' ? 'Sign in' : 'Email me a sign-in link';
+  document.getElementById('auth-hint').textContent = m === 'password'
+    ? 'Returning? Sign in. New? Choose a password and tap Create an account.'
+    : "We'll email you a one-tap link. No password needed. Works for new and returning members.";
+  document.getElementById('email-msg').textContent = '';
+}
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
+
+function say(text, cls) { const m = document.getElementById('email-msg'); m.className = 'msg ' + (cls || ''); m.innerHTML = text; }
+
+document.getElementById('email-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('auth-btn'); btn.disabled = true;
+  const sb = await supa();
+  const email = document.getElementById('email').value.trim();
+  say(mode === 'password' ? 'Signing in...' : 'Sending...');
+  const { error } = mode === 'password'
+    ? await sb.auth.signInWithPassword({ email, password: pw.value })
+    : await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
+  btn.disabled = false;
+  if (error) {
+    say(mode === 'password' && /invalid/i.test(error.message)
+      ? "That email and password don't match. New here? Tap <b>Create an account</b>, or use <b>Email me a link</b>."
+      : esc(error.message), 'err');
+    return;
+  }
+  if (mode === 'link') say(`Check <b>${esc(email)}</b> for a link from Thunder Charge and tap it on this phone. It can take a minute, and it may land in spam.`, 'ok');
+  // password sign-in fires SIGNED_IN, which routes on
+});
+
+document.getElementById('signup-btn').addEventListener('click', async () => {
+  const email = document.getElementById('email').value.trim();
+  if (!email || pw.value.length < 8) { say('Enter your email and a password of at least 8 characters.', 'err'); return; }
+  const sb = await supa();
+  say('Creating your account...');
+  const { data, error } = await sb.auth.signUp({ email, password: pw.value, options: { emailRedirectTo: location.href } });
+  if (error) { say(esc(error.message), 'err'); return; }
+  if (!data.session) say(`Almost there. We sent a confirmation link to <b>${esc(email)}</b>. Tap it to finish setting up. Check spam if you don't see it.`, 'ok');
+});
+
+function fillProfile(p) {
+  document.getElementById('name').value = p.display_name || '';
+  document.getElementById('loc').value = p.location_id || params.get('loc') || '';
+  document.getElementById('board').checked = Boolean(p.show_on_board);
+  const roleSel = document.getElementById('role');
+  if (['trainer', 'admin'].includes(p.role)) {
+    roleSel.closest('form').querySelector('label[for=role]').hidden = true; roleSel.hidden = true;
+  } else {
+    roleSel.value = p.requested_role === 'trainer' || params.get('role') === 'trainer' ? 'trainer' : 'member';
+  }
+  const syncHint = () => { document.getElementById('role-hint').hidden = roleSel.value !== 'trainer' || roleSel.hidden; };
+  roleSel.addEventListener('change', syncHint); syncHint();
+  if (p.avatar_url) document.getElementById('av-preview').innerHTML = `<img src="${esc(p.avatar_url)}" alt="">`;
+}
+
+let photoBlob = null;
+document.getElementById('photo').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  photoBlob = await squareThumb(file, 320);
+  document.getElementById('av-preview').innerHTML = `<img src="${URL.createObjectURL(photoBlob)}" alt="">`;
+});
+
+// Crop to a centered square and shrink, so uploads are small and avatars look consistent.
+async function squareThumb(file, size) {
+  const img = await createImageBitmap(file);
+  const s = Math.min(img.width, img.height);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+}
+
+document.getElementById('profile-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('profile-msg');
+  const btn = document.getElementById('save-btn');
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Saving...';
+  try {
+    const sb = await supa();
+    const { data: { user } } = await sb.auth.getUser();
+    const update = {
+      display_name: document.getElementById('name').value.trim(),
+      location_id: document.getElementById('loc').value,
+      show_on_board: document.getElementById('board').checked,
+      is_adult: document.getElementById('adult').checked,
+      requested_role: document.getElementById('role').value,
+    };
+    const { data: cur } = await sb.from('profiles').select('accepted_terms_at').eq('id', user.id).maybeSingle();
+    if (!cur?.accepted_terms_at) update.accepted_terms_at = new Date().toISOString();
+    if (photoBlob) {
+      const path = `${user.id}/avatar-${Date.now()}.jpg`;
+      const up = await sb.storage.from('avatars').upload(path, photoBlob, { contentType: 'image/jpeg', upsert: true });
+      if (up.error) throw up.error;
+      update.avatar_url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+    }
+    const { error } = await sb.from('profiles').update(update).eq('id', user.id);
+    if (error) throw error;
+    const newpw = document.getElementById('newpw').value;
+    if (newpw) {
+      const r = await sb.auth.updateUser({ password: newpw });
+      if (r.error) throw r.error;
+    }
+    goNext();
+  } catch (err) {
+    msg.className = 'msg err'; msg.textContent = err.message || String(err);
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('signout').addEventListener('click', async () => {
+  const sb = await supa(); await sb.auth.signOut(); show('step-email');
+});
+
+init();
+</script>
+</body>
+</html>
