@@ -31,7 +31,7 @@ so members can't sign up until you connect a real email sender.
 **Project Settings > API**: copy the Project URL and the `anon` public key into `js/config.js`.
 The anon key is designed to be public; the database rules decide what each person can do.
 
-## 5. Make yourself admin
+## 5. Make yourself admin (use smusseau.ventures@gmail.com)
 
 1. Open the live site's join page (`/thundercharge/join.html`), sign in with your email and finish your profile.
 2. In the SQL Editor run (with your email):
@@ -41,7 +41,7 @@ update public.profiles set role = 'admin', approved = true
  where id = (select id from auth.users where email = 'YOUR EMAIL');
 ```
 
-Trainers: have them sign up the same way, then run the same query with `role = 'trainer'`.
+Trainers sign up with their own email at `thundercharge/join.html?role=trainer` (also linked from the home page). They show up under **Trainer View > Approve Members** with a "Trainer sign-up" tag, and an admin taps **Approve as trainer**.
 
 ## 6. Set up each gym TV
 
@@ -64,7 +64,7 @@ Without the kiosk sign-in, the TV still shows the live leaderboards and a sign-u
 
 ## How it works for members
 
-1. Scan the QR on the TV, enter email, tap the link in the email.
+1. Scan the QR on the TV (or use the links on the home page), then sign in with an emailed link or with an email and password. People stay signed in on their phone until they tap Sign out.
 2. Set up a profile (name, home gym, optional photo, TV board opt-in, 18+ and terms).
 3. Check in each visit by scanning the TV QR (+10 points, +20 bonus every 7-day streak).
 4. A trainer approves them in **Trainer View > Approve Members**. That unlocks the leaderboard.

@@ -244,11 +244,14 @@ function renderApprovals() {
   const pending = roster.filter((m) => !m.approved && m.role === 'member');
   const memberOpts = roster.map((m) => `<option value="${m.id}">${esc(m.display_name)} (${esc(LOCATIONS[m.location_id] || '')})</option>`).join('');
   setCard(el, 'Approve Members', `${pending.length} waiting`, `
-    <p class="page-sub" style="margin:0 0 10px">New sign-ups can check in right away. Approving them unlocks the leaderboard and puts them on it.</p>
+    <p class="page-sub" style="margin:0 0 10px">New sign-ups can check in right away. Approving them unlocks the leaderboard and puts them on it.${me.role === 'admin' ? ' Trainer sign-ups get the Trainer Console once you approve them as a trainer.' : ' Only an admin can approve trainer sign-ups as trainers.'}</p>
     <div id="pending">${pending.length ? pending.map((m) => `
       <div class="roster-row"><div class="lb-avatar ${locClass(m.location_id)}">${avatarInner(m.display_name, m.avatar_url)}</div>
-        <div style="flex:1;"><div class="lb-name">${esc(m.display_name)}</div><div class="lb-streak">${esc(LOCATIONS[m.location_id] || '')} &middot; joined ${timeAgo(m.joined).toLowerCase()}</div></div>
-        <button class="btn btn-primary" data-approve="${m.id}" style="padding:8px 14px">Approve</button></div>`).join('')
+        <div style="flex:1;"><div class="lb-name">${esc(m.display_name)}${m.requested_role === 'trainer' ? ' <span class="flag hot">Trainer sign-up</span>' : ''}</div><div class="lb-streak">${esc(LOCATIONS[m.location_id] || '')} &middot; joined ${timeAgo(m.joined).toLowerCase()}</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+          ${m.requested_role === 'trainer' && me.role === 'admin' ? `<button class="btn btn-primary" data-make-trainer="${m.id}" style="padding:8px 14px">Approve as trainer</button>` : ''}
+          <button class="btn ${m.requested_role === 'trainer' && me.role === 'admin' ? 'btn-ghost' : 'btn-primary'}" data-approve="${m.id}" style="padding:8px 14px">Approve${m.requested_role === 'trainer' ? ' as member' : ''}</button>
+        </div></div>`).join('')
       : '<p class="page-sub" style="margin:0">Everyone is approved.</p>'}</div>
     <div class="card-head" style="margin-top:18px"><h2>Award Points</h2></div>
     <form class="form-grid" id="award-form">
@@ -259,11 +262,17 @@ function renderApprovals() {
       <div id="award-msg" style="grid-column:1/-1;"></div>
     </form>`);
   el.addEventListener('click', async (e) => {
-    const id = e.target.dataset?.approve;
+    const trainerId = e.target.dataset?.makeTrainer;
+    const id = e.target.dataset?.approve || trainerId;
     if (!id) return;
     e.target.disabled = true;
     try {
-      await rpc('approve_member', { p_member: id, p_approved: true });
+      if (trainerId) {
+        await rpc('set_role', { p_member: id, p_role: 'trainer' });
+        roster.find((m) => m.id === id).role = 'trainer';
+      } else {
+        await rpc('approve_member', { p_member: id, p_approved: true });
+      }
       e.target.closest('.roster-row').remove();
       roster.find((m) => m.id === id).approved = true;
       renderDirectory();

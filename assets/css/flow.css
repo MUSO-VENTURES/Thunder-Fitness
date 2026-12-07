@@ -26,7 +26,7 @@ p,li{color:var(--text-dim);font-size:15px;line-height:1.6;}
 .rule{height:2px;width:64px;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:2px;margin-bottom:12px;}
 .card{background:var(--bg-elev);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:18px;}
 label{display:block;font-size:12px;font-weight:600;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 6px;}
-input[type=text],input[type=email],select{
+input[type=text],input[type=email],input[type=password],input[type=number],select{
   width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--bg-elev-2);
   border:1px solid var(--line);border-radius:10px;padding:12px 14px;
 }

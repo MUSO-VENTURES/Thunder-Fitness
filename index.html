@@ -124,5 +124,15 @@
     Points, names, and figures are illustrative sample data.
   </div>
 </div>
+<script type="module">
+  // Live beta: swap the pitch wording for sign-up links once Supabase is configured.
+  import { isLive } from './js/thunder.js';
+  if (isLive()) {
+    document.querySelector('.eyebrow').textContent = 'Live Beta';
+    document.querySelector('.footer').innerHTML =
+      '<a href="thundercharge/join.html">Join as a member</a> &middot; <a href="thundercharge/join.html?role=trainer">Trainer sign-up</a> &middot; <a href="thundercharge/join.html">Sign in</a><br>' +
+      'Built by MUSO VENTURES for Thunder Fitness (Newark &middot; Livermore &middot; San Jose) &middot; <a href="thundercharge/privacy.html">Privacy</a>';
+  }
+</script>
 </body>
 </html>

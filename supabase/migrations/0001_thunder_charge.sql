@@ -38,6 +38,9 @@ create table public.profiles (
   -- Leaderboard access: a trainer approves each member before they can see the
   -- leaderboard or appear on it (in the app or on the TV board).
   approved          boolean not null default false,
+  -- What the person signed up as. 'trainer' sign-ups stay members until an
+  -- admin confirms them (role is never self-assigned).
+  requested_role    text not null default 'member' check (requested_role in ('member', 'trainer')),
   approved_by       uuid references auth.users (id),
   approved_at       timestamptz,
   is_adult          boolean not null default false,
@@ -183,7 +186,7 @@ create policy "update own profile" on public.profiles
   for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
 -- Members may only change these columns; role, belt and stripes go through functions.
 revoke update on public.profiles from authenticated, anon;
-grant update (display_name, location_id, program, avatar_url, show_on_board, is_adult, accepted_terms_at)
+grant update (display_name, location_id, program, avatar_url, show_on_board, is_adult, accepted_terms_at, requested_role)
   on public.profiles to authenticated;
 
 create policy "rules readable" on public.point_rules for select to authenticated using (true);
@@ -491,27 +494,32 @@ create or replace function public.set_role(p_member uuid, p_role text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if coalesce(public.my_role(), '') <> 'admin' then raise exception 'Admins only'; end if;
-  update public.profiles set role = p_role where id = p_member;
+  update public.profiles
+     set role = p_role,
+         approved = approved or p_role in ('trainer', 'admin'),
+         approved_at = coalesce(approved_at, case when p_role in ('trainer', 'admin') then now() end),
+         approved_by = coalesce(approved_by, case when p_role in ('trainer', 'admin') then auth.uid() end)
+   where id = p_member;
 end $$;
 
 -- Trainer console roster: everyone, with points, streak, last visit.
 create or replace function public.roster()
 returns table (id uuid, display_name text, avatar_url text, location_id text, program text,
-               belt text, stripes int, role text, approved boolean, points int, streak int,
+               belt text, stripes int, role text, requested_role text, approved boolean, points int, streak int,
                last_checkin date, joined timestamptz)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_staff() then raise exception 'Trainers only'; end if;
   return query
     select p.id, p.display_name, p.avatar_url, p.location_id, p.program, p.belt, p.stripes, p.role,
-           p.approved,
+           p.requested_role, p.approved,
            coalesce((select sum(e.points)::int from public.point_events e where e.member_id = p.id), 0),
            public.member_streak(p.id),
            (select max(c.day) from public.checkins c where c.member_id = p.id),
            p.created_at
       from public.profiles p
      where p.accepted_terms_at is not null and p.role <> 'kiosk'
-     order by p.approved, 10 desc;
+     order by p.approved, 11 desc;
 end $$;
 
 create or replace function public.weekly_checkins(p_weeks int default 8)
