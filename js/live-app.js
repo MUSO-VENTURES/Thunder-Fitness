@@ -170,7 +170,7 @@ async function renderMember() {
 
   // Trophy case, worked out from your own numbers
   const trophies = [
-    ['Journey Started<br>joined Thunder', true],
+    ['Thunder Charge<br>Journey Started', true],
     ['First Check-in', s.checkins_total >= 1], ['10 Check-ins', s.checkins_total >= 10],
     ['25 Check-ins', s.checkins_total >= 25], ['50 Check-ins', s.checkins_total >= 50],
     ['100 Check-ins', s.checkins_total >= 100], ['7-Day Streak', s.streak >= 7],
