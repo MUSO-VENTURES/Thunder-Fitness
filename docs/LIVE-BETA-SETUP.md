@@ -68,6 +68,14 @@ Run `supabase/migrations/0002_location_checkin.sql` after the first script. Then
 inside each gym, opens **Trainer View > Gym Locations** and taps that gym's button once. Members
 within about 150 m of a saved gym can tap **I'm at the gym, check me in** instead of scanning the TV.
 
+## Opt-in leaderboard
+
+Run `supabase/migrations/0003_leaderboard_opt_in.sql` after 0002. Everyone starts off the
+leaderboard. A member taps **Join the leaderboard**, the request shows under **Trainer View >
+Requests**, and a trainer or admin taps **Add to board**. The switch next to each name in the
+Member Directory turns anyone on or off, and members can leave the board themselves. Rank and the
+Podium Finish trophy only show for members on the board who have earned points.
+
 ## How it works for members
 
 1. Scan the QR on the TV (or use the links on the home page), then sign in with an emailed link or with an email and password. People stay signed in on their phone until they tap Sign out.
